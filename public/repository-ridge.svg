@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 720" fill="none" role="img" aria-label="Layered mountain ridges with a trail connecting repository files">
+  <rect width="880" height="720" fill="#DCE5DC"/>
+  <circle cx="702" cy="130" r="66" fill="#D8C96A"/>
+
+  <!-- Snowy distance -->
+  <path d="M0 385 85 291l49 52 129-141 95 115 106-156 134 180 84-97 114 123 84-66v267H0Z" fill="#B9C7BB"/>
+  <path d="m58 321 27-30 49 52 129-141 95 115 106-156 134 180 84-97 114 123 84-66v46l-83 56-111-104-91 90-131-174-104 150-96-111-129 145-48-57-32 34Z" fill="#F4F5EF"/>
+  <path d="m263 202 19 79-16-21-20 40-21-48Z" fill="#DCE5DC"/>
+  <path d="m464 161 21 99-20-28-25 62-25-55Z" fill="#DCE5DC"/>
+  <path d="m682 244 15 70-18-24-17 30-16-35Z" fill="#DCE5DC"/>
+
+  <!-- Middle folds -->
+  <path d="M0 447c86-46 168-47 245-23 74 23 127 37 192-9 74-53 145-81 210-59 90 30 148 45 233-7v371H0Z" fill="#A7B9A5"/>
+  <path d="M0 473c92-20 164-12 260 30 84 37 167 37 247-13 102-65 184-47 373 14v216H0Z" fill="#829B7B"/>
+  <path d="M0 544c112-87 214-83 327-28 63 30 139 36 211-8 114-71 213-73 342-4v216H0Z" fill="#638363"/>
+
+  <!-- Ridge trees -->
+  <g fill="#2E5143" opacity=".78">
+    <path d="m114 485 8-32 8 32h-4l6 17h-20l6-17h-4Z"/>
+    <path d="m139 494 5-21 6 21h-3l5 14h-16l5-14h-2Z"/>
+    <path d="m318 490 6-27 8 27h-3l6 18h-21l6-18h-2Z"/>
+    <path d="m337 501 5-20 6 20h-3l4 13h-15l4-13h-1Z"/>
+    <path d="m616 462 8-35 9 35h-4l7 23h-24l7-23h-3Z"/>
+    <path d="m643 470 6-25 7 25h-3l5 16h-18l5-16h-2Z"/>
+    <path d="m784 475 7-28 7 28h-3l5 18h-19l5-18h-2Z"/>
+  </g>
+
+  <!-- Front hill and repository trail -->
+  <path d="M0 606c123-72 216-80 326-31 87 39 146 49 244-16 101-67 204-61 310-6v167H0Z" fill="#2E5143"/>
+  <path d="M123 684c54-35 91-44 125-38 52 10 45-60 95-72 51-11 86 25 135 9 40-13 27-68 90-82 36-8 70 11 96-13" stroke="#F4F5EF" stroke-width="3" stroke-linecap="round" stroke-dasharray="4 12" opacity=".87"/>
+  <circle cx="250" cy="645" r="6" fill="#D8C96A" stroke="#F4F5EF" stroke-width="2"/>
+  <circle cx="478" cy="583" r="6" fill="#D8C96A" stroke="#F4F5EF" stroke-width="2"/>
+  <circle cx="664" cy="488" r="6" fill="#D8C96A" stroke="#F4F5EF" stroke-width="2"/>
+  <g stroke="#F4F5EF" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M225 604h22l9 9v26h-31z" fill="#2E5143"/>
+    <path d="M247 604v9h9M233 623h15M233 630h10"/>
+    <path d="M461 541h22l9 9v26h-31z" fill="#2E5143"/>
+    <path d="M483 541v9h9M469 560h15M469 567h10"/>
+    <path d="M646 448h22l9 9v26h-31z" fill="#2E5143"/>
+    <path d="M668 448v9h9M654 467h15M654 474h10"/>
+  </g>
+  <path d="M0 658c106-37 183-31 266-2 97 34 175 19 252-14 134-57 252-62 362-15v93H0Z" fill="#264739" opacity=".43"/>
+</svg>

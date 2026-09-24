@@ -1,265 +1,162 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import { Send, FileCode, Sparkles, User, ExternalLink } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
+import { useEffect, useRef, useState } from "react";
+import { ArrowUp, MessageCircle, RotateCcw } from "lucide-react";
 import ReactMarkdown from "react-markdown";
-import type { ChatInterfaceProps, Message } from "@/lib/types";
-import {markdownComponents} from "@/components/markdown-responses"
+import RepositoryExplorer from "./RepositoryExplorer";
+import type { RepositoryMap } from "@/lib/types";
 
-let messageCounter = 0;
-const generateMessageId = () => `msg-${Date.now()}-${++messageCounter}`;
-
-/**
- * Streams a chat response from the backend API, reading text chunks in real time.
- * 
- * @param message - The user's chat message/question about the codebase
- * @param namespace - The repository namespace to query
- * @param conversationHistory - Array of previous messages to maintain conversation context
- * @param onChunk - Callback invoked with accumulated text as each chunk arrives
- * @returns Promise resolving when the stream completes
- * 
- * @throws {Error} When the API request fails or returns an error response
- */
-const streamChatMessage = async (
-  message: string,
-  namespace: string,
-  conversationHistory: Array<{ role: string; content: string }>,
-  onChunk: (text: string) => void
-): Promise<void> => {
-  const response = await fetch("/api/chat", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      message,
-      namespace,
-      conversationHistory,
-    }),
-  });
-
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to send message");
-  }
-
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error("No response body");
-
-  const decoder = new TextDecoder();
-  let accumulated = "";
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-
-    accumulated += decoder.decode(value, { stream: true });
-    onChunk(accumulated);
-  }
+interface Props { repoUrl: string; repositoryMap: RepositoryMap }
+type ChatMessage = {
+  id: number;
+  role: "user" | "assistant";
+  content: string;
+  streaming?: boolean;
+  failed?: boolean;
+  retryText?: string;
 };
 
-const ChatInterface = ({ repoUrl, namespace }: ChatInterfaceProps) => {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: "welcome",
-      role: "assistant",
-      content: "I've analyzed your codebase and I'm ready to help. Ask me anything about the architecture, specific functions, or how different parts connect.",
-    },
-  ]);
+const suggestions = [
+  "Where should I start reading?",
+  "What are the main data flows?",
+];
+
+export default function ChatInterface({ repoUrl, repositoryMap }: Props) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
+  const [error, setError] = useState<string | null>(null);
+  const nextId = useRef(0);
+  const scrollArea = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    scrollToBottom();
+    if (scrollArea.current) scrollArea.current.scrollTop = scrollArea.current.scrollHeight;
   }, [messages]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!input.trim() || isLoading) return;
+  const sendMessage = async (question: string) => {
+    const text = question.trim();
+    if (!text || isLoading) return;
 
-    const userMessage: Message = {
-      id: generateMessageId(),
-      role: "user",
-      content: input.trim(),
-    };
-
-    setMessages((prev) => [...prev, userMessage]);
+    const history = messages
+      .filter((message) => !message.failed && !message.streaming && message.content.trim())
+      .map(({ role, content }) => ({ role, content }));
+    const userId = ++nextId.current;
+    const answerId = ++nextId.current;
+    setMessages((previous) => [
+      ...previous,
+      { id: userId, role: "user", content: text },
+      { id: answerId, role: "assistant", content: "", streaming: true },
+    ]);
     setInput("");
+    setError(null);
     setIsLoading(true);
 
-    const assistantMessageId = generateMessageId();
-
-    setMessages((prev) => [
-      ...prev,
-      { id: assistantMessageId, role: "assistant", content: "", isStreaming: true },
-    ]);
-
     try {
-      const repoName = namespace || repoUrl.split("/").pop()?.replace(".git", "") || "default";
-
-      const conversationHistory = messages
-        .filter(m => !m.id.startsWith("welcome"))
-        .map(m => ({ role: m.role, content: m.content }));
-
-      await streamChatMessage(userMessage.content, repoName, conversationHistory, (text) => {
-        setMessages((prev) =>
-          prev.map((msg) =>
-            msg.id === assistantMessageId
-              ? { ...msg, content: text }
-              : msg
-          )
-        );
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ repoUrl, message: text, conversationHistory: history }),
       });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null);
+        throw new Error(payload?.error || payload?.message || "The answer could not be generated.");
+      }
+      if (!response.body) throw new Error("The response stream was empty.");
 
-      setMessages((prev) =>
-        prev.map((msg) =>
-          msg.id === assistantMessageId
-            ? { ...msg, isStreaming: false }
-            : msg
-        )
-      );
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : "Failed to send message";
-      console.error("Chat error:", errorMessage);
-    
-      setMessages((prev) =>
-        prev.map((msg) =>
-          msg.id === assistantMessageId
-            ? { ...msg, content: `Error: ${errorMessage}`, isStreaming: false }
-            : msg
-        )
-      );
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let answer = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        answer += decoder.decode(value, { stream: true });
+        setMessages((previous) => previous.map((item) => item.id === answerId ? { ...item, content: answer } : item));
+      }
+      answer += decoder.decode();
+      if (!answer.trim()) throw new Error("The model returned an empty answer. Please try again.");
+      setMessages((previous) => previous.map((item) => item.id === answerId ? { ...item, content: answer, streaming: false } : item));
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "Something went wrong.";
+      setError(message);
+      setMessages((previous) => previous.map((item) => item.id === answerId ? {
+        ...item,
+        content: "I couldn't answer that question just now.",
+        streaming: false,
+        failed: true,
+        retryText: text,
+      } : item));
     } finally {
       setIsLoading(false);
+      inputRef.current?.focus();
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      handleSubmit(e);
-    }
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    void sendMessage(input);
   };
 
-  const repoName = repoUrl.split("/").slice(-2).join("/").replace(".git", "");
+  const prepareFileQuestion = (path: string) => {
+    setInput(`What does ${path} do in this project?`);
+    inputRef.current?.focus();
+  };
 
   return (
-    <div className="chat-container">
-      {/* Header */}
-      <div className="chat-header">
-        <div className="chat-header-title">
-          <Sparkles />
-          <span>Intelligence Hub</span>
-        </div>
-        <span className="chat-header-repo">{repoName}</span>
+    <section className="chat-panel" aria-labelledby="chat-title">
+      <div className="panel-heading chat-panel-heading">
+        <div className="panel-icon" aria-hidden="true"><MessageCircle size={21} strokeWidth={1.7} /></div>
+        <div><p className="panel-kicker">02 / Explore</p><h2 id="chat-title">Trace the codebase</h2></div>
       </div>
 
-      {/* Messages */}
-      <div className="chat-messages scrollbar-thin">
-        {messages.map((message) => (
-          <div
-            key={message.id}
-            className={`chat-row animate-slide-up ${
-              message.role === "user" ? "chat-row--user" : "chat-row--ai"
-            }`}
-          >
-            {message.role === "assistant" && (
-              <div className="chat-avatar chat-avatar--ai">
-                <Sparkles />
-              </div>
-            )}
-            <div
-              className={`chat-bubble ${
-                message.role === "user" ? "chat-bubble--user" : "chat-bubble--ai"
-              }`}
-            >
-              {message.role === "assistant" ? (
-                <div className="text-sm leading-relaxed prose prose-sm prose-invert max-w-none prose-p:mb-2 prose-ul:mb-2 prose-ol:mb-2 prose-li:mb-1">
-                  <ReactMarkdown
-                    components={markdownComponents}
-                  >
-                    {message.content}
-                  </ReactMarkdown>
-                  {message.isStreaming && (
-                    <span className="chat-cursor" />
-                  )}
-                </div>
-              ) : (
-                <div className="text-sm leading-relaxed">
-                  {message.content}
-                </div>
-              )}
+      <RepositoryExplorer repoUrl={repoUrl} repositoryMap={repositoryMap} onAskFile={prepareFileQuestion} />
 
-              {/* Sources */}
-              {message.sources && message.sources.length > 0 && (
-                <div className="chat-sources">
-                  <p className="chat-sources-label">
-                    <FileCode />
-                    Sources
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {message.sources.map((source, idx) => (
-                      <a
-                        key={idx}
-                        href={source.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="source-badge"
-                      >
-                        <FileCode />
-                        <span>{source.file}</span>
-                        <span className="text-muted">:{source.lines}</span>
-                        <ExternalLink className="external-icon" />
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-            {message.role === "user" && (
-              <div className="chat-avatar chat-avatar--user">
-                <User />
-              </div>
-            )}
+      <div className="question-dock">
+        <div className="question-heading"><div><p className="panel-kicker">03 / Ask</p><h3>Need the why behind a file?</h3></div><span>Grounded in source</span></div>
+        {messages.length === 0 ? <div className="question-empty">
+          <p>Explore the map above, or ask Atlas to connect the pieces.</p>
+          <div className="suggestion-list" aria-label="Suggested questions">
+            {suggestions.map((suggestion) => <button key={suggestion} type="button" onClick={() => void sendMessage(suggestion)}>{suggestion}<span aria-hidden="true">↗</span></button>)}
           </div>
-        ))}
-        <div ref={messagesEndRef} />
-      </div>
+        </div> : <div className="chat-scroll" ref={scrollArea} role="log" aria-label="Conversation" aria-live="polite" aria-relevant="additions text">
+            <div className="message-list">
+            {messages.map((message) => (
+              <div className={`message message--${message.role}`} key={message.id}>
+                <span className="message-label">{message.role === "user" ? "You" : "Atlas"}</span>
+                <div className="message-content">
+                  {message.streaming && !message.content ? <span className="thinking"><span className="thinking-dot" /> Reading the trail...</span> : message.role === "assistant" ? <div className="response-markdown"><ReactMarkdown>{message.content}</ReactMarkdown></div> : message.content}
+                  {message.failed && <button type="button" className="retry-chat" onClick={() => void sendMessage(message.retryText || "")} disabled={isLoading}><RotateCcw size={14} /> Retry question</button>}
+                  {message.streaming && !!message.content && <span className="stream-cursor" aria-hidden="true" />}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>}
 
-      {/* Input */}
-      <form onSubmit={handleSubmit} className="chat-input-area">
-        <div className="chat-input-row">
-          <Textarea
-            ref={textareaRef}
+      <form className="chat-composer" onSubmit={submit}>
+        {error && <p className="chat-error" role="alert">{error}</p>}
+        <div className="composer-row">
+          <label className="sr-only" htmlFor="chat-question">Ask a question about the repository</label>
+          <textarea
+            id="chat-question"
+            ref={inputRef}
             value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Ask about the codebase..."
-            className="textarea flex-1"
-            rows={1}
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                void sendMessage(input);
+              }
+            }}
+            placeholder="Ask something about this repository..."
+            rows={2}
+            disabled={isLoading}
           />
-          <Button
-            type="submit"
-            disabled={!input.trim() || isLoading}
-            className="btn btn-primary btn-icon"
-          >
-            <Send style={{ width: "1.25rem", height: "1.25rem" }} />
-          </Button>
+          <button type="submit" disabled={isLoading || !input.trim()} aria-label="Send question"><ArrowUp size={19} strokeWidth={2} /></button>
         </div>
-        <p className="text-xs text-muted mt-2 text-center">
-          Press Enter to send, Shift+Enter for new line
-        </p>
+        <p>Enter to send · Shift + Enter for a new line</p>
       </form>
-    </div>
+      </div>
+    </section>
   );
-};
-
-export default ChatInterface;
+}

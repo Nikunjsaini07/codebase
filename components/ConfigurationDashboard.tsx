@@ -1,146 +1,124 @@
 "use client";
 
 import { useState } from "react";
-import { GitBranch, Key, ArrowRight, Shield, Info, AlertTriangle } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import type { ConfigurationDashboardProps } from "@/lib/types";
+import { ArrowRight, Github, Map, Search, MessageCircle, ExternalLink } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
 
-const ConfigurationDashboard = ({ onSubmit }: ConfigurationDashboardProps) => {
-  const [repoUrl, setRepoUrl] = useState("");
-  const [token, setToken] = useState("");
-  const [isHovering, setIsHovering] = useState(false);
+interface Props {
+  onSubmit: (repoUrl: string) => void;
+}
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (repoUrl && isValidUrl) {
-      onSubmit(repoUrl, token);
-    }
+function normalizeGitHubUrl(value: string): string | null {
+  try {
+    const url = new URL(value.trim());
+    const parts = url.pathname.replace(/\/$/, "").split("/").filter(Boolean);
+    if (
+      url.protocol !== "https:" ||
+      url.hostname.toLowerCase() !== "github.com" ||
+      parts.length !== 2 ||
+      !/^[\w-]+$/.test(parts[0]) ||
+      !/^[\w.-]+$/.test(parts[1])
+    ) return null;
+    return `https://github.com/${parts[0]}/${parts[1].replace(/\.git$/i, "")}`;
+  } catch {
+    return null;
+  }
+}
+
+export default function ConfigurationDashboard({ onSubmit }: Props) {
+  const [value, setValue] = useState("");
+  const [touched, setTouched] = useState(false);
+  const normalized = normalizeGitHubUrl(value);
+  const invalid = touched && !!value.trim() && !normalized;
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    setTouched(true);
+    if (normalized) onSubmit(normalized);
   };
 
-  const isValidUrl = repoUrl.includes("github.com");
-
   return (
-    <div className="page-center">
-      <div className="container-sm animate-fade-in">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <div className="icon-box glow-primary" style={{ marginBottom: "1.5rem" }}>
-            <GitBranch className="w-8 h-8 text-primary" />
-          </div>
-          <h1 className="text-3xl font-semibold tracking-tight mb-2">
-            Codebase Intelligence
-          </h1>
-          <p className="text-muted">
-            Connect your repository to unlock AI-powered insights
-          </p>
-        </div>
+    <div className="site-shell">
+      <header className="site-header wrap">
+        <Link className="brand" href="/" aria-label="Codebase Atlas home">
+          <span className="brand-mark" aria-hidden="true"><Map size={20} strokeWidth={1.8} /></span>
+          <span>codebase<span className="brand-light"> atlas</span></span>
+        </Link>
+        <a className="header-link" href="#how-it-works">How it works <ArrowRight size={15} /></a>
+      </header>
 
-        {/* Configuration Card */}
-        <div className="card">
-          <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
-            {/* Repository URL */}
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-              <Label
-                htmlFor="repo-url"
-                className="label"
-              >
-                <GitBranch />
-                GitHub Repository URL
-              </Label>
-              <Input
-                id="repo-url"
-                type="url"
-                placeholder="https://github.com/owner/repository"
-                value={repoUrl}
-                onChange={(e) => setRepoUrl(e.target.value)}
-                className="input"
-              />
-              {repoUrl && !isValidUrl && (
-                <p className="text-xs text-error">
-                  Please enter a valid GitHub URL
-                </p>
-              )}
-            </div>
+      <main>
+        <section className="hero wrap" aria-labelledby="hero-title">
+          <div className="hero-copy">
+            <p className="eyebrow"><span className="eyebrow-rule" /> A clearer view of your code</p>
+            <h1 id="hero-title">Find your way through <em>any codebase.</em></h1>
+            <p className="hero-description">
+              Turn a public GitHub repository into a map you can actually use. Get the lay of the land, then ask questions in plain English.
+            </p>
 
-            {/* Personal Access Token */}
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-              <Label
-                htmlFor="token"
-                className="label"
-              >
-                <Key />
-                Personal Access Token
-                <span className="text-xs text-muted" style={{ fontWeight: 400 }}>
-                  (optional for public repos)
-                </span>
-                <span className="tooltip-trigger">
-                  <Info style={{ width: "0.875rem", height: "0.875rem", color: "var(--muted-fg)" }} />
-                  <span className="tooltip-content">
-                    <span className="flex items-start gap-2">
-                      <Shield style={{ width: "1rem", height: "1rem", color: "var(--terminal-green)", flexShrink: 0, marginTop: "0.125rem" }} />
-                      <span>Your token is used only for this session to fetch your codebase. It&apos;s never stored permanently and is cleared when you close this tab.</span>
-                    </span>
-                  </span>
-                </span>
-              </Label>
-              <Input
-                id="token"
-                type="password"
-                placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
-                className="input"
-              />
-              <p className="text-xs text-muted">
-                Need a token?{" "}
-                <a
-                  href="https://github.com/settings/tokens/new"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Create one here
-                </a>
-              </p>
-
-              {!token.trim() && (
-                <div className="token-warning" role="status">
-                  <AlertTriangle />
-                  <span>
-                    Without a token, only public repos work — GitHub limits
-                    unauthenticated access to ~60 requests/hr, so large repos may
-                    fail partway.
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {/* Submit Button */}
-            <Button
-              type="submit"
-              disabled={!repoUrl || !isValidUrl}
-              variant="outline"
-              size="default"
-              className="btn btn-primary btn-lg btn-full"
-              onMouseEnter={() => setIsHovering(true)}
-              onMouseLeave={() => setIsHovering(false)}
-            >
-              Initialize Intelligence
-                <ArrowRight
-                  style={{ transition: "transform 0.2s", transform: isHovering ? "translateX(4px)" : "none" }}
+            <form className="repo-form" onSubmit={submit} noValidate>
+              <label htmlFor="repo-url">Public GitHub repository</label>
+              <div className={`repo-input-row${invalid ? " repo-input-row--invalid" : ""}`}>
+                <Github size={20} aria-hidden="true" />
+                <input
+                  id="repo-url"
+                  type="url"
+                  value={value}
+                  onChange={(event) => setValue(event.target.value)}
+                  onBlur={() => setTouched(true)}
+                  placeholder="https://github.com/owner/repository"
+                  autoComplete="url"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  aria-invalid={invalid}
+                  aria-describedby={invalid ? "repo-error" : "repo-hint"}
                 />
-            </Button>
-          </form>
-        </div>
+                <button type="submit" disabled={!normalized} aria-label="Explore repository">
+                  <span>Explore repo</span><ArrowRight size={18} aria-hidden="true" />
+                </button>
+              </div>
+              {invalid ? (
+                <p id="repo-error" className="form-message form-message--error" role="alert">
+                  Enter a public repository URL, such as github.com/owner/repository.
+                </p>
+              ) : (
+                <p id="repo-hint" className="form-message">Public repos only. No sign in or personal access token needed.</p>
+              )}
+            </form>
 
-        {/* Footer */}
-        <p className="text-center text-xs text-muted mt-6">
-          Supports public and private repositories
-        </p>
-      </div>
+            <button
+              type="button"
+              className="example-link"
+              onClick={() => { setValue("https://github.com/octocat/Hello-World"); setTouched(false); }}
+            >
+              Try a small example <span>octocat / Hello-World</span> <ExternalLink size={13} aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="hero-visual" aria-hidden="true">
+            <div className="visual-label visual-label--top">01 / REPOSITORY TERRAIN</div>
+            <Image src="/repository-ridge.svg" width={880} height={720} alt="" priority />
+            <div className="visual-label visual-label--bottom">FOLLOW THE THREAD · FIND THE ANSWER</div>
+          </div>
+        </section>
+
+        <section id="how-it-works" className="method-section">
+          <div className="wrap method-wrap">
+            <div className="method-heading">
+              <p className="eyebrow eyebrow--light">The route</p>
+              <h2>From unfamiliar<br />to understood.</h2>
+            </div>
+            <div className="method-steps">
+              <div className="method-step"><span>01</span><Search size={23} strokeWidth={1.5} /><h3>Point to a repo</h3><p>Paste a public GitHub URL. Atlas reads the source and prepares it for exploration.</p></div>
+              <div className="method-step"><span>02</span><Map size={23} strokeWidth={1.5} /><h3>See the landscape</h3><p>Browse a file map, trace a reading route, and see where the code lives.</p></div>
+              <div className="method-step"><span>03</span><MessageCircle size={23} strokeWidth={1.5} /><h3>Ask your way around</h3><p>Explore architecture, trace a feature, or find the right file to read first.</p></div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="site-footer wrap"><span>Codebase Atlas</span><span>Make sense of the source.</span></footer>
     </div>
   );
-};
-
-export default ConfigurationDashboard;
+}

@@ -1,63 +1,96 @@
 "use client";
 
-import { Toaster } from "@/components/ui/toaster";
-import { Toaster as Sonner } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import ConfigurationDashboard from "@/components/ConfigurationDashboard";
 import ProcessingState from "@/components/ProcessingState";
 import IntelligenceHub from "@/components/IntelligenceHub";
-import type { RepositoryMetadata } from "@/lib/types";
+import type { RepositoryMap, RepositoryMetadata } from "@/lib/types";
 
-type AppState = "config" | "processing" | "ready";
+type View = "home" | "processing" | "ready";
+type Phase = "ingesting" | "summarizing";
+
+async function postJson<T>(path: string, body: object): Promise<T> {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || payload?.success === false) {
+    throw new Error(
+      payload?.error || payload?.message || `Request failed (${response.status})`,
+    );
+  }
+  return payload as T;
+}
 
 export default function Home() {
-  const [state, setState] = useState<AppState>("config");
+  const [view, setView] = useState<View>("home");
   const [repoUrl, setRepoUrl] = useState("");
-  const [token, setToken] = useState("");
-
-  const handleConfigSubmit = (url: string, accessToken: string) => {
-    setRepoUrl(url);
-    setToken(accessToken);
-    setState("processing");
-  };
-
+  const [phase, setPhase] = useState<Phase>("ingesting");
+  const [error, setError] = useState<string | null>(null);
   const [metadata, setMetadata] = useState<RepositoryMetadata | null>(null);
+  const [repositoryMap, setRepositoryMap] = useState<RepositoryMap | null>(null);
+  const requestId = useRef(0);
 
-  const handleProcessingComplete = (repoMetadata: RepositoryMetadata) => {
-    setMetadata(repoMetadata);
-    setState("ready");
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [view]);
+
+  const analyze = useCallback(async (url: string) => {
+    const currentRequest = ++requestId.current;
+    setRepoUrl(url);
+    setMetadata(null);
+    setRepositoryMap(null);
+    setError(null);
+    setPhase("ingesting");
+    setView("processing");
+
+    try {
+      const ingest = await postJson<{ success: boolean; repositoryMap: RepositoryMap }>("/api/ingest", { repoUrl: url });
+      if (requestId.current !== currentRequest) return;
+      if (!ingest.repositoryMap?.files?.length) throw new Error("The repository file map could not be read. Please try again.");
+      setRepositoryMap(ingest.repositoryMap);
+
+      setPhase("summarizing");
+      const result = await postJson<RepositoryMetadata>("/api/summarize", {
+        repoUrl: url,
+      });
+      if (requestId.current !== currentRequest) return;
+      if (!result || typeof result.summary !== "string" || !result.stats) {
+        throw new Error("The repository summary could not be read. Please try again.");
+      }
+      setMetadata(result);
+      setView("ready");
+    } catch (cause) {
+      if (requestId.current !== currentRequest) return;
+      setError(cause instanceof Error ? cause.message : "Something went wrong. Please try again.");
+    }
+  }, []);
+
+  const reset = () => {
+    requestId.current += 1;
+    setView("home");
+    setError(null);
+    setMetadata(null);
+    setRepositoryMap(null);
   };
 
-  const handleReset = () => {
-    setRepoUrl("");
-    setToken("");
-    setState("config");
-  };
+  if (view === "processing") {
+    return (
+      <ProcessingState
+        repoUrl={repoUrl}
+        phase={phase}
+        error={error}
+        onRetry={() => analyze(repoUrl)}
+        onReset={reset}
+      />
+    );
+  }
 
-  return (
-    <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      <div className="min-h-screen bg-background">
-        {state === "config" && (
-          <ConfigurationDashboard onSubmit={handleConfigSubmit} />
-        )}
-        {state === "processing" && (
-          <ProcessingState
-            repoUrl={repoUrl}
-            token={token}
-            onComplete={handleProcessingComplete}
-          />
-        )}
-        {state === "ready" && metadata && (
-          <IntelligenceHub
-            repoUrl={repoUrl}
-            metadata={metadata}
-            onReset={handleReset}
-          />
-        )}
-      </div>
-    </TooltipProvider>
-  );
+  if (view === "ready" && metadata && repositoryMap) {
+    return <IntelligenceHub repoUrl={repoUrl} metadata={metadata} repositoryMap={repositoryMap} onReset={reset} />;
+  }
+
+  return <ConfigurationDashboard onSubmit={analyze} />;
 }
